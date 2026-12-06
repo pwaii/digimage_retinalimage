@@ -6,16 +6,17 @@ We classify the severity of diabetic retinopathy (DR) from retinal fundus photos
 |---|---|---|---|---|---|
 | Name | No DR | Mild | Moderate | Severe | Proliferative DR |
 
-Photos come from many different cameras, so lighting and quality vary a lot. We handle this with image processing (black-border cropping, Gaussian-blur background subtraction, CLAHE) and compare four approaches:
+Photos come from many different cameras, so lighting and quality vary a lot. We handle this with image processing (black-border cropping, Gaussian-blur background subtraction, CLAHE), then compare four models. **Every model uses the same preprocessed images**, so the comparison is between models:
 
 | # | Approach | Owner |
 |---|---|---|
 | 1 | Classical baseline: handcrafted texture/color features + SVM | _TBD_ |
-| 2 | ResNet-50 fine-tuned on raw images | _TBD_ |
-| 3 | ResNet-50 + our preprocessing pipeline | _TBD_ |
-| 4 | Zero-shot classification with CLIP (+ preprocessing ablation) | Pinn |
+| 2 | Fine-tuned ResNet-50 | _TBD_ |
+| 3 | CNN with a different architecture | _TBD_ |
+| 4 | Zero-shot classification with CLIP | Pinn |
+| – | Preprocessing, augmentation, data split, metrics (shared) | Pinn |
 
-All methods are evaluated on **the same test split** with accuracy, macro-F1, quadratic weighted kappa (QWK) and confusion matrices.
+All methods use **the same preprocessed images** and are evaluated on **the same test split** with accuracy, macro-F1, quadratic weighted kappa (QWK) and confusion matrices.
 
 Progress and per-member checklists are in [PLAN.md](PLAN.md).
 
@@ -27,12 +28,13 @@ Progress and per-member checklists are in [PLAN.md](PLAN.md).
 splits.csv                     shared train/val/test split (use this, do not make your own)
 src/
   data.py                      load the data and the split
-  preprocess.py                preprocessing pipeline
+  preprocess.py                preprocessing pipeline (run once, output shared)
+  augment.py                   training augmentation: random flip + rotation
   metrics.py                   accuracy, macro-F1, QWK, confusion matrix
   clip_zeroshot.py             zero-shot CLIP classifier
 notebooks/
   00_make_splits.ipynb         creates splits.csv (already done)
-  01_preprocess.ipynb          preprocesses all images, 4 variants (already done)
+  01_preprocess.ipynb          preprocesses all images (already done)
   02_clip_zeroshot.ipynb       CLIP experiments
 PLAN.md                        plan and checklists
 ```
@@ -98,38 +100,30 @@ The split is stratified (same class proportions in each part) with seed 42. **Do
 
 ### 2. Preprocessed images
 
-The `01_preprocess` notebook output contains every image (all 3,662) at 224×224 in four variants:
-
-| Variant | Steps |
-|---|---|
-| `raw` | crop black border → pad to square → resize 224 → mask |
-| `ben` | `raw` + Ben Graham background subtraction |
-| `clahe` | `raw` + CLAHE |
-| `full` | `raw` + Ben Graham + CLAHE (our full pipeline) |
+The `01_preprocess` notebook output holds every image (all 3,662) at 224×224 after our pipeline: crop black border → pad to square → resize 224 → Ben Graham → CLAHE → mask. **All models use these images.**
 
 After adding the notebook output as input, the images are at:
 
 ```
-/kaggle/input/<01-preprocess-notebook>/aptos_224/<variant>/<id_code>.png
+/kaggle/input/<01-preprocess-notebook>/aptos_224/<id_code>.png
 ```
 
 The folder name depends on the notebook slug. Find it with `!ls /kaggle/input/`. For example:
 
 ```python
 import glob
-PREP_ROOT = glob.glob("/kaggle/input/*/aptos_224")[0]
-splits["prep_path"] = [f"{PREP_ROOT}/full/{i}.png" for i in splits["id_code"]]
+PREP_DIR = glob.glob("/kaggle/input/*/aptos_224")[0]
+splits["prep_path"] = [f"{PREP_DIR}/{i}.png" for i in splits["id_code"]]
 ```
 
-To preprocess images yourself, for example at another size:
+To preprocess images yourself, for example at another size (keep the default settings, so the images match everyone else's):
 
 ```python
 from src import preprocess as pp
 
-img = pp.load_rgb(path)                          # RGB uint8
-out = pp.preprocess(img, size=224)               # full pipeline
-out = pp.preprocess(img, ben=False, clahe=False) # raw variant
-pp.preprocess_dataset(splits["path"], "/kaggle/working/aptos_384", size=384)  # all 4 variants, all images
+img = pp.load_rgb(path)                  # RGB uint8
+out = pp.preprocess(img, size=224)       # same as the images in aptos_224/
+pp.preprocess_dataset(splits["path"], "/kaggle/working/aptos_384", size=384)   # all images
 ```
 
 Pipeline details:
@@ -138,11 +132,9 @@ Pipeline details:
 - **Ben Graham**: `4·img − 4·GaussianBlur(img, σ) + 128`, with `σ = size / 60` (Ben Graham's original ratio, about 3.7 at 224). This removes uneven lighting and highlights vessels and lesions. A larger σ keeps more colour.
 - **CLAHE** on the L channel of LAB (clip 2.0, 8×8 tiles), so colours are not shifted.
 - **Mask**: everything outside the fundus is set to black.
-- **Augmentation** (training only): random flip + rotation, see below.
-
 ### 3. Data augmentation (for the models you train)
 
-`pp.augment(img)` applies a random horizontal/vertical flip and a random rotation (±180°). The DR grade does not depend on the orientation of the eye, so the label stays the same.
+Augmentation is **separate from preprocessing** and lives in `src/augment.py`. `augment(img)` applies a random horizontal/vertical flip and a random rotation (±180°). The DR grade does not depend on the orientation of the eye, so the label stays the same.
 
 Rules:
 - Apply it **on the fly while training**, with a new random draw every epoch. It is not saved to disk.
@@ -154,7 +146,8 @@ PyTorch example:
 ```python
 import torch
 from torch.utils.data import Dataset
-from src import preprocess as pp
+from src.preprocess import load_rgb
+from src.augment import augment
 
 class FundusDataset(Dataset):
     def __init__(self, df, train):
@@ -162,14 +155,14 @@ class FundusDataset(Dataset):
     def __len__(self):
         return len(self.paths)
     def __getitem__(self, i):
-        img = pp.load_rgb(self.paths[i])
+        img = load_rgb(self.paths[i])
         if self.train:
-            img = pp.augment(img)
+            img = augment(img)
         x = torch.from_numpy(img).permute(2, 0, 1).float() / 255   # then normalise as your model expects
         return x, self.labels[i]
 ```
 
-In Keras, call `pp.augment` inside a `tf.keras.utils.Sequence` or a generator in the same way. The built-in `RandomFlip("horizontal_and_vertical")` + `RandomRotation(0.5)` layers do the same thing.
+In Keras, call `augment` inside a `tf.keras.utils.Sequence` or a generator in the same way. The built-in `RandomFlip("horizontal_and_vertical")` + `RandomRotation(0.5)` layers do the same thing.
 
 ### 4. Evaluation (use this so all numbers are comparable)
 
@@ -177,7 +170,7 @@ In Keras, call `pp.augment` inside a `tf.keras.utils.Sequence` or a generator in
 from src.metrics import evaluate, plot_confusion
 
 evaluate(y_true, y_pred)        # {'accuracy': ..., 'macro_f1': ..., 'qwk': ...}
-plot_confusion(y_true, y_pred, title="ResNet-50 + preprocessing")
+plot_confusion(y_true, y_pred, title="ResNet-50")
 ```
 
 Labels are the integers 0–4. QWK penalises errors by distance (predicting 4 for a 0 costs more than predicting 1).
@@ -189,4 +182,4 @@ Labels are the integers 0–4. QWK penalises errors by distance (predicting 4 fo
 - Split: done (`splits.csv`)
 - Preprocessing: done, output shared on Kaggle (`01_preprocess` notebook)
 - Zero-shot CLIP: notebook ready, to be run on Kaggle
-- SVM / ResNet-50 / ResNet-50 + preprocessing: see [PLAN.md](PLAN.md)
+- SVM / ResNet-50 / CNN: see [PLAN.md](PLAN.md)

@@ -1,6 +1,6 @@
 """Preprocessing for retinal fundus images.
 
-Pipeline (each step can be switched off for ablation):
+One pipeline, used for every model (SVM, ResNet-50, CNN, CLIP):
   1. crop_black_border  remove the black frame around the eye
   2. pad_to_square      keep the aspect ratio when the eye is clipped top/bottom
   3. resize             to size x size
@@ -9,8 +9,7 @@ Pipeline (each step can be switched off for ablation):
   6. circle_mask +      black out everything outside the fundus, including the
      fundus_mask        straight edges of eyes clipped at the top/bottom
 
-Training-time augmentation (train split only, random each epoch): `augment`
-(random flip + rotation).
+Training-time augmentation (flip + rotation) is separate: see src/augment.py.
 
 All images are RGB uint8 numpy arrays.
 """
@@ -21,14 +20,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
-
-# The four inputs compared in the CLIP experiments (A-D in PLAN.md).
-VARIANTS = {
-    "raw": dict(ben=False, clahe=False),
-    "ben": dict(ben=True, clahe=False),
-    "clahe": dict(ben=False, clahe=True),
-    "full": dict(ben=True, clahe=True),
-}
 
 
 # ---------------------------------------------------------------- I/O
@@ -118,121 +109,70 @@ def fundus_mask(img: np.ndarray, tol: int = 7, erode: float = 0.025) -> np.ndarr
     return cv2.erode(mask, kernel)
 
 
-# ---------------------------------------------------------------- augmentation
-
-def rotate(img: np.ndarray, angle: float) -> np.ndarray:
-    """Rotate about the centre by `angle` degrees (counter-clockwise), black fill.
-    After circle_mask the eye is a centred disc, so no content leaves the frame."""
-    h, w = img.shape[:2]
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
-    return cv2.warpAffine(img, m, (w, h), flags=cv2.INTER_LINEAR,
-                          borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-
-
-def augment(
-    img: np.ndarray,
-    rng: np.random.Generator | None = None,
-    flip: bool = True,
-    max_angle: float = 180.0,
-) -> np.ndarray:
-    """Random horizontal/vertical flip and rotation in [-max_angle, max_angle].
-
-    Use on the fly, on the TRAIN split only, with a new random draw every epoch;
-    never on val/test. Valid for fundus photos because the DR grade does not
-    depend on orientation (a horizontal flip turns a left eye into a right eye).
-    Apply after `preprocess`, so the eye is already a centred disc.
-    """
-    rng = np.random.default_rng() if rng is None else rng
-    if flip:
-        if rng.random() < 0.5:
-            img = img[:, ::-1]
-        if rng.random() < 0.5:
-            img = img[::-1]
-    if max_angle:
-        img = rotate(img, rng.uniform(-max_angle, max_angle))
-    return np.ascontiguousarray(img)
-
-
 # ---------------------------------------------------------------- pipeline
 
-def prepare(img: np.ndarray, size: int = 224, crop: bool = True, tol: int = 7) -> np.ndarray:
-    """Geometry only: crop black border, pad to square, resize."""
-    if crop:
-        img = crop_black_border(img, tol)
-    return resize(pad_to_square(img), size)
+def prepare(img: np.ndarray, size: int = 224, tol: int = 7) -> np.ndarray:
+    """Steps 1-3 (geometry): crop black border, pad to square, resize."""
+    return resize(pad_to_square(crop_black_border(img, tol)), size)
 
 
-def enhance(
-    img: np.ndarray,
-    ben: bool = True,
-    clahe: bool = True,
-    circle: bool = True,
-    ben_sigma: float | None = None,
-    clahe_clip: float = 2.0,
-    clahe_grid: int = 8,
-    circle_scale: float = 0.95,
-) -> np.ndarray:
-    """Photometric steps on an image that already went through `prepare`.
-
-    circle=True blacks out everything outside the fundus (circle mask combined
-    with the eroded fundus mask), so all variants show the same region."""
-    mask = fundus_mask(img) if circle else None
-    if ben:
-        img = ben_graham(img, ben_sigma)
-    if clahe:
-        img = apply_clahe(img, clahe_clip, clahe_grid)
-    if circle:
-        img = circle_mask(img, circle_scale) * mask[..., None]
-    return img
+def apply_mask(img: np.ndarray, mask: np.ndarray, circle_scale: float = 0.95) -> np.ndarray:
+    """Step 6: black out everything outside the fundus (circle mask combined with
+    the eroded fundus mask computed on the prepared image)."""
+    return circle_mask(img, circle_scale) * mask[..., None]
 
 
 def preprocess(
     img: np.ndarray,
     size: int = 224,
-    crop: bool = True,
-    ben: bool = True,
-    clahe: bool = True,
-    circle: bool = True,
-    **kwargs,
+    ben_sigma: float | None = None,
+    clahe_clip: float = 2.0,
+    clahe_grid: int = 8,
+    circle_scale: float = 0.95,
+    tol: int = 7,
 ) -> np.ndarray:
-    """Full pipeline. Defaults are the project's pipeline ("full" variant)."""
-    tol = kwargs.pop("tol", 7)
-    return enhance(prepare(img, size, crop, tol), ben, clahe, circle, **kwargs)
+    """The project's pipeline. Keep the defaults so everyone gets the same images."""
+    img = prepare(img, size, tol)
+    mask = fundus_mask(img, tol)
+    img = ben_graham(img, ben_sigma)
+    img = apply_clahe(img, clahe_clip, clahe_grid)
+    return apply_mask(img, mask, circle_scale)
 
 
 def preprocess_steps(img: np.ndarray, size: int = 224) -> dict[str, np.ndarray]:
-    """Original plus every variant in VARIANTS, for before/after figures."""
+    """The image after each step of the pipeline, for the before/after figure.
+    The last entry equals `preprocess(img, size)`."""
     base = prepare(img, size)
-    return {"original": img, **{k: enhance(base, **v) for k, v in VARIANTS.items()}}
+    mask = fundus_mask(base)
+    ben = ben_graham(base)
+    return {
+        "original": img,
+        "crop": apply_mask(base, mask),
+        "ben_graham": apply_mask(ben, mask),
+        "clahe": apply_mask(apply_clahe(ben), mask),
+    }
 
 
 def preprocess_dataset(
     src_paths,
-    out_root: str,
+    out_dir: str,
     size: int = 224,
-    variants: dict[str, dict] = VARIANTS,
     n_workers: int | None = None,
     overwrite: bool = False,
 ) -> None:
-    """Write out_root/<variant>/<image id>.png for every image and variant.
+    """Write out_dir/<image id>.png with `preprocess` for every image.
 
-    Each source image is decoded once and shared by all variants: decoding the
-    large original PNGs is the slow part. Existing files are skipped unless
-    overwrite=True, so an interrupted run can be resumed.
+    Existing files are skipped unless overwrite=True, so an interrupted run can
+    be resumed.
     """
     src_paths = list(src_paths)
-    for name in variants:
-        os.makedirs(os.path.join(out_root, name), exist_ok=True)
+    os.makedirs(out_dir, exist_ok=True)
 
     def one(src: str) -> None:
         stem = os.path.splitext(os.path.basename(src))[0]
-        dsts = {n: os.path.join(out_root, n, f"{stem}.png") for n in variants}
-        todo = [n for n, d in dsts.items() if overwrite or not os.path.exists(d)]
-        if not todo:
-            return
-        base = prepare(load_rgb(src), size)
-        for n in todo:
-            save_rgb(dsts[n], enhance(base, **variants[n]))
+        dst = os.path.join(out_dir, f"{stem}.png")
+        if overwrite or not os.path.exists(dst):
+            save_rgb(dst, preprocess(load_rgb(src), size))
 
     # OpenCV releases the GIL, so threads give real parallelism here.
     with ThreadPoolExecutor(n_workers or os.cpu_count()) as ex:
