@@ -15,6 +15,20 @@ Each member owns one part. Fill in your own section below and tick items as you 
 
 Legend: `[x]` done · `[ ]` to do · *(optional)* nice to have
 
+## Grading criteria coverage
+
+Assuming a team of 4 (4 approaches). Each criterion is worth 5 points.
+
+| # | Criterion (4 persons) | Where in this plan | Status |
+|---|---|---|---|
+| 1 | Data collection (public dataset) | Phase 1 + [Dataset description](#team-dataset-description) | Mostly done |
+| 2 | Review prior methods: **5 papers** | [Literature review](#team-literature-review) | To do |
+| 3 | Image processing methods: **3** | Phase 2: crop, Ben Graham, CLAHE + augmentation (flip + rotate) | Done |
+| 4 | Model understanding: pipeline + how it works + why | [Model understanding](#team-model-understanding) | To do |
+| 5 | Experiments: **baseline + 3 adjustments** | SVM baseline vs ResNet-50 raw vs ResNet-50 + preprocessing vs CLIP zero-shot | In progress |
+| 6 | Analysis: advantages + limitations | [Analysis](#team-analysis) | To do |
+| 7 | Peer review + Q&A | [Presentation and Q&A](#team-presentation-and-qa) | To do |
+
 ---
 
 ## Pinn: Preprocessing + Zero-shot CLIP
@@ -45,6 +59,12 @@ Notebook: `notebooks/01_preprocess.ipynb` · Code: `src/preprocess.py`
 - [x] Preprocessed all 3,662 images × 4 variants on Kaggle
 - [x] Saved the version and shared the `01_preprocess` notebook output with the team
 - [ ] Download `figures/preprocessing_steps.png` into the repo for the report
+- [x] 4th method for criterion 3: data augmentation `pp.augment` (random horizontal/vertical flip + rotation), on the fly, train split only; tested
+- [x] Augmentation figure cell in notebook 01 (`figures/augmentation_examples.png`)
+- [ ] Re-run notebook 01 on Kaggle to produce the augmentation figure
+- [ ] Tell the ResNet owners to use `pp.augment` in their training data loader (README section 3)
+- [ ] *(optional)* Denoising (e.g. median filter, since Ben Graham + CLAHE amplifies noise) as an extra variant
+- [ ] Write the "how it works + why" text for each step (Ben Graham = Gaussian low-pass background estimate → subtraction (high-pass) → linear contrast stretch ×4, +128; per channel, so it also normalises camera colour). Count Ben Graham as **one** method and explain its parts
 
 ### Phase 3: Zero-shot CLIP
 Notebook: `notebooks/02_clip_zeroshot.ipynb` · Code: `src/clip_zeroshot.py`
@@ -57,7 +77,7 @@ Notebook: `notebooks/02_clip_zeroshot.ipynb` · Code: `src/clip_zeroshot.py`
 - [x] Linear probe on CLIP features (not zero-shot, for analysis)
 - [x] Failure-case figure
 - [x] Notebook tested end-to-end locally (real CLIP, synthetic images)
-- [ ] Push `src/metrics.py` and `src/clip_zeroshot.py` to GitHub
+- [x] Push `src/metrics.py` and `src/clip_zeroshot.py` to GitHub
 - [ ] Run the notebook on Kaggle (GPU) on the real data
 - [ ] *(optional)* Larger model `openai/clip-vit-large-patch14`
 - [ ] *(optional)* BiomedCLIP, a CLIP trained on medical images
@@ -115,9 +135,96 @@ Code: `src/metrics.py` (shared with the team)
 
 ---
 
-## Everyone: Final comparison and report
+## Team: Dataset description
+*Criterion 1*
 
-- [ ] One results table: all four methods × accuracy / macro-F1 / QWK on the same test split
+- [x] Public dataset: APTOS 2019 Blindness Detection (Kaggle), 3,662 labelled fundus images, grades 0–4
+- [x] Class distribution figure (`figures/class_distribution.png`)
+- [ ] Short text for the report: source (Aravind Eye Hospital, India, via Kaggle), labelling scale (ICDR 0–4), image sizes from many cameras (1050×1050 to 3216×2136), class imbalance (grade 0 ≈ 49 %), why the Kaggle test set is not used, our 70/15/15 split
+- [ ] Example images of each grade
+
+---
+
+## Team: Literature review
+*Criterion 2: at least 5 papers closely related to our work. Each member reviews the papers behind their own method.*
+
+For each paper: problem, method, dataset, main result, and how it relates to our project.
+
+| # | Paper | Related to | Reviewer | Done |
+|---|---|---|---|---|
+| 1 | Radford et al., 2021. *Learning Transferable Visual Models From Natural Language Supervision* (CLIP) | CLIP zero-shot | Pinn | [ ] |
+| 2 | Graham, 2015. *Kaggle Diabetic Retinopathy Detection competition report* | Preprocessing | Pinn | [ ] |
+| 3 | Gulshan et al., 2016. *Development and Validation of a Deep Learning Algorithm for Detection of Diabetic Retinopathy in Retinal Fundus Photographs*, JAMA | ResNet / deep learning for DR | _TBD_ | [ ] |
+| 4 | He et al., 2016. *Deep Residual Learning for Image Recognition* (ResNet) | ResNet-50 | _TBD_ | [ ] |
+| 5 | A handcrafted features + SVM paper for DR grading (owner to choose) | Classical baseline | _TBD_ | [ ] |
+
+Other candidates:
+- Zuiderveld, 1994. *Contrast Limited Adaptive Histogram Equalization*, Graphics Gems IV (CLAHE)
+- Silva-Rodríguez et al., 2023. **FLAIR**: a CLIP-style foundation model for fundus images, with zero-shot results (very close to our CLIP part)
+- Zhou et al., 2023. **RETFound**: a foundation model for retinal images, Nature
+- Zhang et al., 2023. **BiomedCLIP**: CLIP trained on biomedical image–text pairs
+
+- [ ] Check every reference (authors, year, venue) before citing
+- [ ] Related-work section in the report: 1 paragraph per paper + how our work differs
+
+---
+
+## Team: Model understanding
+*Criterion 4: pipeline + how it works + why we need it. Each member writes their own method, with a pipeline diagram.*
+
+- [ ] **Overall pipeline diagram**: image → preprocessing → method (SVM / ResNet-50 / CLIP) → grade 0–4 → metrics
+- [ ] **Preprocessing** (Pinn): each step, what it does and why (uneven lighting, different cameras, small lesions)
+- [ ] **CLIP zero-shot** (Pinn): image encoder + text encoder, contrastive pre-training on 400M image–caption pairs, classification by cosine similarity between the image and each grade's prompt; why: needs no labelled retinal images
+- [ ] **SVM baseline** (_TBD_): which texture/colour features, why they relate to DR lesions, how the SVM separates the classes
+- [ ] **ResNet-50** (_TBD_): residual blocks, ImageNet pre-training, fine-tuning; why transfer learning on a small dataset
+- [ ] **ResNet-50 + preprocessing** (_TBD_): same model, and what we expect the preprocessing to change
+
+---
+
+## Team: Experiments and comparison
+*Criterion 5: baseline + 3 adjustments.*
+
+- [ ] One results table: all four methods × accuracy / macro-F1 / QWK on the same test split (550 images)
 - [ ] Confusion matrix for each method
-- [ ] Strengths and failure cases of each method
-- [ ] Report and slides
+- [ ] Trivial baselines in the table for reference (always grade 0, random by class prior)
+- [ ] Preprocessing ablation: raw vs ben vs clahe vs full (CLIP done in notebook 02; ResNet if time allows)
+
+---
+
+## Team: Analysis
+*Criterion 6: advantages + limitations of every method.*
+
+- [ ] Comparison table across methods:
+
+| | SVM | ResNet-50 raw | ResNet-50 + prep | CLIP zero-shot |
+|---|---|---|---|---|
+| Accuracy / macro-F1 / QWK | | | | |
+| Needs labelled data | | | | No |
+| Training time | | | | None |
+| Inference time | | | | |
+| Interpretability | | | | |
+| Sensitivity to preprocessing | | | | |
+| Main failure cases | | | | |
+
+- [ ] Advantages and limitations of each method (one paragraph each)
+- [ ] Which grades are hardest for every method (usually 1 Mild and 3 Severe, the smallest classes)
+- [ ] Did preprocessing help the CNN? Did it help or hurt CLIP? Why?
+- [ ] Limitations of the study: one dataset, small test set (550), label noise, 224×224 resolution may hide microaneurysms
+
+---
+
+## Team: Presentation and Q&A
+*Criterion 7: peer review + Q&A.*
+
+- [ ] Report
+- [ ] Slides: problem → dataset → preprocessing → 4 methods → results → analysis → conclusion
+- [ ] Rehearse, and decide who presents which part
+- [ ] Prepare answers to likely questions:
+  - Why use QWK and macro-F1 and not only accuracy?
+  - How does the split prevent data leakage? Why is preprocessing before splitting safe?
+  - Why does CLIP zero-shot perform poorly on fundus images?
+  - Does preprocessing really help? What does the ablation show?
+  - Why Ben Graham's sigma = size / 60? What changes with a larger sigma?
+  - Why ResNet-50 and not a newer model?
+  - How would the results change with a medical CLIP (FLAIR, BiomedCLIP)?
+- [ ] Peer review of other groups, if required: read their work and prepare questions/feedback

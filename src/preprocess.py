@@ -9,6 +9,9 @@ Pipeline (each step can be switched off for ablation):
   6. circle_mask +      black out everything outside the fundus, including the
      fundus_mask        straight edges of eyes clipped at the top/bottom
 
+Training-time augmentation (train split only, random each epoch): `augment`
+(random flip + rotation).
+
 All images are RGB uint8 numpy arrays.
 """
 from __future__ import annotations
@@ -113,6 +116,41 @@ def fundus_mask(img: np.ndarray, tol: int = 7, erode: float = 0.025) -> np.ndarr
     k = max(1, int(erode * min(img.shape[:2])))
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
     return cv2.erode(mask, kernel)
+
+
+# ---------------------------------------------------------------- augmentation
+
+def rotate(img: np.ndarray, angle: float) -> np.ndarray:
+    """Rotate about the centre by `angle` degrees (counter-clockwise), black fill.
+    After circle_mask the eye is a centred disc, so no content leaves the frame."""
+    h, w = img.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    return cv2.warpAffine(img, m, (w, h), flags=cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+
+def augment(
+    img: np.ndarray,
+    rng: np.random.Generator | None = None,
+    flip: bool = True,
+    max_angle: float = 180.0,
+) -> np.ndarray:
+    """Random horizontal/vertical flip and rotation in [-max_angle, max_angle].
+
+    Use on the fly, on the TRAIN split only, with a new random draw every epoch;
+    never on val/test. Valid for fundus photos because the DR grade does not
+    depend on orientation (a horizontal flip turns a left eye into a right eye).
+    Apply after `preprocess`, so the eye is already a centred disc.
+    """
+    rng = np.random.default_rng() if rng is None else rng
+    if flip:
+        if rng.random() < 0.5:
+            img = img[:, ::-1]
+        if rng.random() < 0.5:
+            img = img[::-1]
+    if max_angle:
+        img = rotate(img, rng.uniform(-max_angle, max_angle))
+    return np.ascontiguousarray(img)
 
 
 # ---------------------------------------------------------------- pipeline

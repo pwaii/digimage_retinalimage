@@ -138,8 +138,40 @@ Pipeline details:
 - **Ben Graham**: `4·img − 4·GaussianBlur(img, σ) + 128`, with `σ = size / 60` (Ben Graham's original ratio, about 3.7 at 224). This removes uneven lighting and highlights vessels and lesions. A larger σ keeps more colour.
 - **CLAHE** on the L channel of LAB (clip 2.0, 8×8 tiles), so colours are not shifted.
 - **Mask**: everything outside the fundus is set to black.
+- **Augmentation** (training only): random flip + rotation, see below.
 
-### 3. Evaluation (use this so all numbers are comparable)
+### 3. Data augmentation (for the models you train)
+
+`pp.augment(img)` applies a random horizontal/vertical flip and a random rotation (±180°). The DR grade does not depend on the orientation of the eye, so the label stays the same.
+
+Rules:
+- Apply it **on the fly while training**, with a new random draw every epoch. It is not saved to disk.
+- Apply it to the **train split only**, never to val or test.
+- Apply it to preprocessed images (the eye is already a centred disc, so rotation does not cut it off).
+
+PyTorch example:
+
+```python
+import torch
+from torch.utils.data import Dataset
+from src import preprocess as pp
+
+class FundusDataset(Dataset):
+    def __init__(self, df, train):
+        self.paths, self.labels, self.train = list(df["prep_path"]), list(df["diagnosis"]), train
+    def __len__(self):
+        return len(self.paths)
+    def __getitem__(self, i):
+        img = pp.load_rgb(self.paths[i])
+        if self.train:
+            img = pp.augment(img)
+        x = torch.from_numpy(img).permute(2, 0, 1).float() / 255   # then normalise as your model expects
+        return x, self.labels[i]
+```
+
+In Keras, call `pp.augment` inside a `tf.keras.utils.Sequence` or a generator in the same way. The built-in `RandomFlip("horizontal_and_vertical")` + `RandomRotation(0.5)` layers do the same thing.
+
+### 4. Evaluation (use this so all numbers are comparable)
 
 ```python
 from src.metrics import evaluate, plot_confusion
