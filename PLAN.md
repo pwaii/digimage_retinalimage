@@ -1,92 +1,123 @@
-# แผนงาน: Preprocessing + Zero-shot CLIP (รันบน Kaggle)
+# Project Plan
 
-ส่วนหนึ่งของโปรเจกต์ *Diabetic Retinopathy Severity Grading from Retinal Image* (APTOS 2019)
+*Diabetic Retinopathy Severity Grading from Retinal Image* (APTOS 2019)
 
----
+Each member owns one part. Fill in your own section below and tick items as you go.
 
-## Phase 0 — ตั้งค่า Kaggle
-- [ ] เข้า https://www.kaggle.com/competitions/aptos2019-blindness-detection แล้วกด **Join Competition** และยอมรับกฎ
-- [ ] ยืนยันเบอร์โทรใน Kaggle Settings (ถ้าไม่ยืนยันจะเปิด Internet และ GPU ไม่ได้)
-- [ ] สร้าง Notebook ใหม่แล้วตั้งค่าดังนี้
-  - **Add Input** → `aptos2019-blindness-detection` (จะอยู่ที่ `/kaggle/input/aptos2019-blindness-detection/`)
-  - **Accelerator** → GPU T4 x2 หรือ P100 (สำหรับ CLIP)
-  - **Internet** → On (เพื่อดาวน์โหลดน้ำหนักโมเดล CLIP จาก HuggingFace)
-- [ ] (แนะนำ) ผูก Notebook กับ GitHub repo นี้ผ่าน File → *Link to GitHub* เพื่อ sync โค้ด
+| Part | Owner | Status |
+|---|---|---|
+| Shared setup: data split, preprocessing, metrics | Pinn | Done |
+| Zero-shot CLIP (+ preprocessing ablation) | Pinn | In progress |
+| Classical baseline: handcrafted features + SVM | _TBD_ | |
+| ResNet-50 fine-tuned on raw images | _TBD_ | |
+| ResNet-50 + our preprocessing pipeline | _TBD_ | |
+| Final comparison and report | Everyone | |
 
-## Phase 1 — Data split (ใช้ร่วมกันทั้งทีม)
-Notebook: `00_make_splits.ipynb`
-- [ ] โหลด `train.csv` (3,662 รูป มี label 0–4) ส่วน test ของ Kaggle ไม่มี label จึงไม่ใช้
-- [ ] แบ่งแบบ stratified train/val/test = 70/15/15 ด้วย `random_state=42`
-- [ ] เซฟเป็น `splits.csv` (คอลัมน์ `id_code, diagnosis, split`) แล้ว commit ลง repo
-- [ ] แจ้งทีมให้ทุกคน (SVM / ResNet / ResNet+preprocess / CLIP) ใช้ไฟล์นี้ไฟล์เดียว
-- [ ] พล็อตการกระจายของ class เพื่อแสดงว่าข้อมูลไม่สมดุล (ใช้เป็นรูปในรายงาน)
-
-## Phase 2 — Preprocessing pipeline
-ไฟล์: `src/preprocess.py` / Notebook: `01_preprocess.ipynb`
-- [ ] `crop_black_border(img, tol=7)`: grayscale → threshold → bounding box ของวงตา
-- [ ] `circle_crop(img)` (ไม่บังคับ): ตัดเป็นวงกลมเพื่อลบขอบที่เหลือ
-- [ ] `ben_graham(img, sigma=10)`: `4*img - 4*GaussianBlur(img) + 128` แก้ปัญหาแสงไม่สม่ำเสมอ
-- [ ] `apply_clahe(img, clip=2.0, grid=8)`: ใช้ CLAHE กับช่อง L ใน LAB
-- [ ] `preprocess(img, size=224, crop=True, ben=True, clahe=True)`: มี flag เปิด/ปิดแต่ละขั้นสำหรับทำ ablation
-- [ ] preprocess ทุกรูปไว้ล่วงหน้าแล้วเซฟลง `/kaggle/working/`
-  - `raw_224/`: crop + resize อย่างเดียว
-  - `prep_224/`: ใช้ pipeline เต็ม
-- [ ] **Save Version** → เอา output ไปสร้างเป็น **Kaggle Dataset** แล้วแชร์ให้ทีม (เพื่อน ResNet+preprocess ใช้ต่อได้ทันที)
-- [ ] ทำรูปสำหรับรายงาน: grid แสดง original → crop → Ben Graham → CLAHE โดยมีตัวอย่างทุก grade 0–4
-
-## Phase 3 — Zero-shot CLIP
-Notebook: `02_clip_zeroshot.ipynb`
-- [ ] โหลดโมเดล `openai/clip-vit-base-patch32` (ถ้ามีเวลาลอง `clip-vit-large-patch14` ด้วย)
-- [ ] ออกแบบ prompt 5 class:
-  - 0: "a retinal fundus photograph with no diabetic retinopathy"
-  - 1: "... with mild non-proliferative diabetic retinopathy"
-  - 2: "... with moderate non-proliferative diabetic retinopathy"
-  - 3: "... with severe non-proliferative diabetic retinopathy"
-  - 4: "... with proliferative diabetic retinopathy"
-- [ ] ทำ prompt ensemble: เขียนหลาย template ต่อ class แล้วเฉลี่ย text embedding
-- [ ] รันบน **test split** (จาก `splits.csv`) สำหรับทุกการทดลองด้านล่าง
-
-| การทดลอง | Input |
-|---|---|
-| A | raw (crop + resize) |
-| B | crop + Ben Graham |
-| C | crop + CLAHE |
-| D | pipeline เต็ม |
-
-- [ ] (เสริม) BiomedCLIP เพื่อเทียบกับ CLIP ทั่วไป
-- [ ] (เสริม) binary zero-shot: No DR vs DR
-- [ ] (เสริม) linear probe บน CLIP image features (ไม่นับเป็น zero-shot แต่ช่วยอธิบายผล)
-
-## Phase 4 — Evaluation
-ไฟล์: `src/metrics.py` (ใช้ร่วมกับทีม)
-- [ ] `evaluate(y_true, y_pred)` → accuracy, macro-F1, QWK (`cohen_kappa_score(weights="quadratic")`)
-- [ ] confusion matrix (heatmap) ของทุกการทดลอง
-- [ ] ทำตารางสรุปผลการทดลอง A–D
-
-## Phase 5 — Analysis และรายงาน
-- [ ] CLIP มีอคติทายไปทาง class ไหน (ดูจาก confusion matrix)
-- [ ] preprocessing ช่วยหรือทำให้ CLIP แย่ลง เพราะอะไร (รูปหลัง Ben Graham อยู่นอก distribution ที่ CLIP เคยเห็นตอนเทรน)
-- [ ] prompt sensitivity: เปลี่ยน prompt แล้วผลเปลี่ยนมากแค่ไหน
-- [ ] ตัวอย่างรูปที่ทายถูกและทายผิด
-- [ ] เขียนส่วนในรายงาน: Method (preprocessing + prompt), Results (ตาราง + CM), Discussion (เทียบกับวิธีที่ต้องเทรน)
+Legend: `[x]` done · `[ ]` to do · *(optional)* nice to have
 
 ---
 
-## โครงสร้าง repo
-```
-splits.csv
-src/
-  preprocess.py
-  metrics.py
-notebooks/
-  00_make_splits.ipynb
-  01_preprocess.ipynb
-  02_clip_zeroshot.ipynb
-figures/            # รูปสำหรับรายงาน
-```
-> ห้าม commit รูปภาพลง git ให้แชร์ผ่าน Kaggle Dataset แทน
+## Pinn: Preprocessing + Zero-shot CLIP
 
-## สิ่งที่ส่งต่อให้ทีม
-1. `splits.csv` (ส่งก่อนเพื่อนเริ่มเทรน)
-2. `src/preprocess.py` + Kaggle Dataset ที่เก็บรูป preprocessed
-3. `src/metrics.py`
+### Phase 0: Kaggle setup
+- [x] Join the APTOS 2019 competition and accept the rules
+- [x] Verify phone number on Kaggle (needed for Internet / GPU in notebooks)
+- [x] Run notebooks on Kaggle, importing `src/` by cloning this repo
+
+### Phase 1: Shared data split (used by everyone)
+Notebook: `notebooks/00_make_splits.ipynb` · Code: `src/data.py`
+- [x] Load `train.csv` (3,662 labelled images); the Kaggle test set has no labels, so it is not used
+- [x] Stratified train / val / test = 70 / 15 / 15, `seed = 42` → 2,562 / 550 / 550
+- [x] Save `splits.csv` (`id_code, diagnosis, split`) and commit it to the repo root
+- [x] Class distribution plot (`figures/class_distribution.png`)
+- [ ] Tell the team to use `splits.csv` and evaluate on `split == "test"` only
+
+### Phase 2: Preprocessing pipeline
+Notebook: `notebooks/01_preprocess.ipynb` · Code: `src/preprocess.py`
+- [x] Black-border crop (threshold + bounding box, robust to noisy border pixels)
+- [x] Pad to square before resizing, so eyes clipped at the top/bottom are not distorted
+- [x] Ben Graham Gaussian-blur background subtraction (`sigma = size / 60`, Ben Graham's original ratio)
+- [x] CLAHE on the L channel of LAB
+- [x] Circle + fundus mask (removes the bright edge Ben Graham leaves on clipped eyes)
+- [x] Flags to switch each step on/off; 4 variants: `raw`, `ben`, `clahe`, `full`
+- [x] Tested on synthetic images; checked visually on real images (all grades, 16 random crops)
+- [x] Compared Ben Graham sigma values (2 / 3.7 / 7 / 10 / 20) and kept the default 3.7
+- [x] Preprocessed all 3,662 images × 4 variants on Kaggle
+- [x] Saved the version and shared the `01_preprocess` notebook output with the team
+- [ ] Download `figures/preprocessing_steps.png` into the repo for the report
+
+### Phase 3: Zero-shot CLIP
+Notebook: `notebooks/02_clip_zeroshot.ipynb` · Code: `src/clip_zeroshot.py`
+- [x] Zero-shot classifier with `openai/clip-vit-base-patch32`
+- [x] Three prompt sets: `single` (one template), `ensemble` (5 templates averaged), `lesions` (lesion descriptions instead of grade names)
+- [x] Experiments A–D: `raw` / `ben` / `clahe` / `full` input on the test split
+- [x] Trivial baselines (always grade 0, random by class prior) for reference
+- [x] Prompt sensitivity (each template on its own)
+- [x] Binary No DR vs DR zero-shot (accuracy, F1, AUC)
+- [x] Linear probe on CLIP features (not zero-shot, for analysis)
+- [x] Failure-case figure
+- [x] Notebook tested end-to-end locally (real CLIP, synthetic images)
+- [ ] Push `src/metrics.py` and `src/clip_zeroshot.py` to GitHub
+- [ ] Run the notebook on Kaggle (GPU) on the real data
+- [ ] *(optional)* Larger model `openai/clip-vit-large-patch14`
+- [ ] *(optional)* BiomedCLIP, a CLIP trained on medical images
+- [ ] *(optional)* Ben Graham with sigma 7 if the `ben` / `full` variants hurt CLIP
+
+### Phase 4: Evaluation
+Code: `src/metrics.py` (shared with the team)
+- [x] `evaluate(y_true, y_pred)` → accuracy, macro-F1, QWK
+- [x] `plot_confusion(...)` → confusion matrix with counts and row %
+- [ ] Results table for A–D (`clip_zeroshot_results.csv`)
+- [ ] Confusion matrices (`figures/clip_confusion.png`)
+
+### Phase 5: Analysis and report
+- [ ] Which grades CLIP is biased towards (confusion matrix, prediction counts)
+- [ ] Does preprocessing help or hurt CLIP, and why (Ben Graham output is far from CLIP's training images)
+- [ ] Prompt sensitivity and binary results
+- [ ] Linear probe vs zero-shot: is the bottleneck the image features or the text prompts?
+- [ ] Report sections: Method (preprocessing + prompts), Results (tables + CMs), Discussion (failure cases)
+
+---
+
+## _TBD_: Classical baseline (handcrafted texture/color features + SVM)
+
+*Owner: fill in your plan and checklist.*
+
+- [ ] Use `splits.csv` (train / val / test)
+- [ ] Features: …
+- [ ] SVM training and tuning: …
+- [ ] Evaluate on the test split with `src/metrics.py`
+- [ ] Analysis: …
+
+---
+
+## _TBD_: ResNet-50 fine-tuned on raw images
+
+*Owner: fill in your plan and checklist.*
+
+- [ ] Use `splits.csv` (train / val / test)
+- [ ] Input: `raw` variant from the `01_preprocess` output (crop + resize only), or the original images
+- [ ] Training setup: …
+- [ ] Evaluate on the test split with `src/metrics.py`
+- [ ] Analysis: …
+
+---
+
+## _TBD_: ResNet-50 + preprocessing pipeline
+
+*Owner: fill in your plan and checklist.*
+
+- [ ] Use `splits.csv` (train / val / test)
+- [ ] Input: `full` variant (or `ben` / `clahe`) from the `01_preprocess` output
+- [ ] Same training setup as the raw ResNet-50, so the only difference is the preprocessing
+- [ ] Evaluate on the test split with `src/metrics.py`
+- [ ] Analysis: …
+
+---
+
+## Everyone: Final comparison and report
+
+- [ ] One results table: all four methods × accuracy / macro-F1 / QWK on the same test split
+- [ ] Confusion matrix for each method
+- [ ] Strengths and failure cases of each method
+- [ ] Report and slides
