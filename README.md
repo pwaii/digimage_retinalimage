@@ -10,7 +10,7 @@ Photos come from many different cameras, so lighting and quality vary a lot. We 
 
 | # | Approach | Owner |
 |---|---|---|
-| 1 | Classical baseline: handcrafted texture/color features + SVM | _TBD_ |
+| 1 | Classical baseline: handcrafted texture/color features + SVM | _Ice_ |
 | 2 | Fine-tuned ResNet-50 (ImageNet pre-trained) | Kittichot |
 | 3 | CNN with a different architecture: Pratt-style CNN trained from scratch | Liger |
 | 4 | Zero-shot classification with CLIP | Pinn |
