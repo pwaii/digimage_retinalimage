@@ -11,7 +11,7 @@ Photos come from many different cameras, so lighting and quality vary a lot. We 
 | # | Approach | Owner |
 |---|---|---|
 | 1 | Classical baseline: handcrafted texture/color features + SVM | _TBD_ |
-| 2 | Fine-tuned ResNet-50 | _TBD_ |
+| 2 | Fine-tuned ResNet-50 (ImageNet pre-trained) | Kittichot |
 | 3 | CNN with a different architecture: Pratt-style CNN trained from scratch | Liger |
 | 4 | Zero-shot classification with CLIP | Pinn |
 | – | Preprocessing, augmentation, data split, metrics (shared) | Pinn |
@@ -37,6 +37,7 @@ notebooks/
   01_preprocess.ipynb          preprocesses all images (already done)
   02_clip_zeroshot.ipynb       CLIP experiments
   03_cnn.ipynb                 CNN trained from scratch (Pratt et al., 2016)
+  04_resnet50.ipynb            fine-tuned ResNet-50 (ImageNet weights)
 PLAN.md                        plan and checklists
 ```
 
@@ -106,14 +107,14 @@ The `01_preprocess` notebook output holds every image (all 3,662) at 224×224 af
 After adding the notebook output as input, the images are at:
 
 ```
-/kaggle/input/<01-preprocess-notebook>/aptos_224/<id_code>.png
+/kaggle/input/<...>/aptos_224/<id_code>.png
 ```
 
-The folder name depends on the notebook slug. Find it with `!ls /kaggle/input/`. For example:
+The folders in between depend on the notebook slug and on Kaggle's layout; at the time of writing it is `/kaggle/input/notebooks/pinnakantak/01-preprocess/aptos_224`. Search recursively so any depth works (check with `!ls -R /kaggle/input | head`):
 
 ```python
 import glob
-PREP_DIR = glob.glob("/kaggle/input/*/aptos_224")[0]
+PREP_DIR = glob.glob("/kaggle/input/**/aptos_224", recursive=True)[0]
 splits["prep_path"] = [f"{PREP_DIR}/{i}.png" for i in splits["id_code"]]
 ```
 
