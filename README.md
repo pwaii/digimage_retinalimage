@@ -12,7 +12,7 @@ Photos come from many different cameras, so lighting and quality vary a lot. We 
 |---|---|---|
 | 1 | Classical baseline: handcrafted texture/color features + SVM | _TBD_ |
 | 2 | Fine-tuned ResNet-50 | _TBD_ |
-| 3 | CNN with a different architecture | _TBD_ |
+| 3 | CNN with a different architecture: Pratt-style CNN trained from scratch | Liger |
 | 4 | Zero-shot classification with CLIP | Pinn |
 | – | Preprocessing, augmentation, data split, metrics (shared) | Pinn |
 
@@ -36,6 +36,7 @@ notebooks/
   00_make_splits.ipynb         creates splits.csv (already done)
   01_preprocess.ipynb          preprocesses all images (already done)
   02_clip_zeroshot.ipynb       CLIP experiments
+  03_cnn.ipynb                 CNN trained from scratch (Pratt et al., 2016)
 PLAN.md                        plan and checklists
 ```
 
@@ -182,4 +183,5 @@ Labels are the integers 0–4. QWK penalises errors by distance (predicting 4 fo
 - Split: done (`splits.csv`)
 - Preprocessing: done, output shared on Kaggle (`01_preprocess` notebook)
 - Zero-shot CLIP: notebook ready, to be run on Kaggle
-- SVM / ResNet-50 / CNN: see [PLAN.md](PLAN.md)
+- CNN (Pratt-style, from scratch): done, test accuracy 0.738 · macro-F1 0.525 · QWK 0.820 (notebook 03)
+- SVM / ResNet-50: see [PLAN.md](PLAN.md)

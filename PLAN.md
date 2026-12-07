@@ -8,7 +8,7 @@ Each member owns one part. Fill in your own section below and tick items as you 
 |---|---|---|
 | 1. Classical baseline: handcrafted texture/colour features + SVM | _TBD_ | |
 | 2. Fine-tuned ResNet-50 (Deep Learning M1) | _TBD_ | |
-| 3. CNN, a different architecture (Deep Learning M2) | _TBD_ | |
+| 3. CNN, a different architecture (Deep Learning M2) | Liger | Done |
 | 4. Zero-shot CLIP + preprocessing | Pinn | In progress |
 | Shared setup: data split, preprocessing, augmentation, metrics (part of 4) | Pinn | Done |
 | Final comparison and report | Everyone | |
@@ -130,17 +130,18 @@ Code: `src/metrics.py` (shared with the team)
 
 ---
 
-## _TBD_: 3. CNN, a different architecture (Deep Learning M2)
+## Liger: 3. CNN, a different architecture (Deep Learning M2)
 
-*Owner: fill in your name, plan and checklist.*
+Notebook: `notebooks/03_cnn.ipynb`
 
-- [ ] Choose the architecture and say why: e.g. a small CNN trained from scratch, or another pretrained model (EfficientNet, DenseNet, VGG, …): …
-- [ ] Use `splits.csv`: train on `train`, early stopping / tuning on `val`, report on `test` only
-- [ ] Input: preprocessed images from the `01_preprocess` output (same images as every other model)
-- [ ] Augmentation on the train split: `from src.augment import augment` (README section 3)
-- [ ] Training setup: as close to ResNet-50 as possible (image size, epochs, augmentation), so the main difference is the architecture: …
-- [ ] Evaluate on the test split with `src/metrics.py`
-- [ ] Analysis: how it compares with ResNet-50 (accuracy, number of parameters, training time): …
+- [x] Architecture: CNN trained **from scratch** following Pratt et al. (2016): 10 conv layers, 3×3, in pairs (32, 32, 64, 64, 128, 128, 256, 256, 512, 512, as in Fig. 2 of the paper), BatchNorm, LeakyReLU, max-pooling after each pair, flatten → FC 256 → 5 grades; 11.1 M parameters. Why: a plain CNN without pre-training, the counterpart of the fine-tuned ResNet-50 (from scratch vs transfer learning). Differences from the paper (224×224 input, fewer poolings, smaller dense head, …) are listed in the notebook
+- [x] Use `splits.csv`: train on `train`, early stopping / tuning on `val`, report on `test` only
+- [x] Input: preprocessed images from the `01_preprocess` output (same images as every other model)
+- [x] Augmentation on the train split: `src/augment.py`
+- [x] Training setup: SGD + Nesterov momentum, lr 0.005 with a 3-epoch warm-up, ÷10 when val QWK stalls, weight decay 5e-4, dropout 0.5, class-weighted cross-entropy (square root of the inverse class frequency), batch 32, up to 40 epochs; the best epoch by val QWK is kept
+- [x] Evaluate on the test split with `src/metrics.py`: **accuracy 0.738, macro-F1 0.525, QWK 0.820** (val QWK 0.838 at epoch 35); training 12.2 min, inference 2.0 ms/image (Kaggle GPU). A second run with the same settings gave QWK 0.801 (GPU non-determinism), so differences of ~0.02 between runs are noise
+- [x] Per grade (test recall): No DR 97 %, Mild 36 %, Moderate 68 %, Severe 28 %, Proliferative 27 %; about half of the Severe and Proliferative images are predicted as Moderate
+- [ ] Analysis: comparison with ResNet-50 (accuracy, number of parameters, training time), once its results are in
 
 ---
 
@@ -164,7 +165,7 @@ For each paper: problem, method, dataset, main result, and how it relates to our
 | 1 | Radford et al., 2021. *Learning Transferable Visual Models From Natural Language Supervision* (CLIP) | CLIP zero-shot | Pinn | [ ] |
 | 2 | Graham, 2015. *Kaggle Diabetic Retinopathy Detection competition report* | Preprocessing | Pinn | [ ] |
 | 3 | He et al., 2016. *Deep Residual Learning for Image Recognition* (ResNet) | ResNet-50 | ResNet-50 owner | [ ] |
-| 4 | Gulshan et al., 2016. *Development and Validation of a Deep Learning Algorithm for Detection of Diabetic Retinopathy in Retinal Fundus Photographs*, JAMA (CNN for DR), or the paper of the chosen CNN architecture | CNN | CNN owner | [ ] |
+| 4 | Pratt et al., 2016. *Convolutional Neural Networks for Diabetic Retinopathy*, MIUA 2016 (Procedia Computer Science) | CNN | Liger | [ ] |
 | 5 | A handcrafted features + SVM paper for DR grading (owner to choose) | Classical baseline | SVM owner | [ ] |
 
 Other candidates:
@@ -186,7 +187,7 @@ Other candidates:
 - [ ] **CLIP zero-shot** (Pinn): image encoder + text encoder, contrastive pre-training on 400M image–caption pairs, classification by cosine similarity between the image and each grade's prompt; why: needs no labelled retinal images
 - [ ] **SVM baseline** (SVM owner): which texture/colour features, why they relate to DR lesions, how the SVM separates the classes
 - [ ] **ResNet-50** (ResNet-50 owner): residual blocks, ImageNet pre-training, fine-tuning; why transfer learning on a small dataset
-- [ ] **CNN** (CNN owner): the chosen architecture, how it differs from ResNet-50, and why it was chosen
+- [ ] **CNN** (Liger): the chosen architecture, how it differs from ResNet-50, and why it was chosen
 
 ---
 
@@ -207,13 +208,13 @@ Other candidates:
 
 | | SVM | ResNet-50 | CNN | CLIP zero-shot |
 |---|---|---|---|---|
-| Accuracy / macro-F1 / QWK | | | | |
-| Needs labelled data | | | | No |
-| Training time | | | | None |
-| Inference time | | | | |
+| Accuracy / macro-F1 / QWK | | | 0.738 / 0.525 / 0.820 | |
+| Needs labelled data | | | Yes | No |
+| Training time | | | 12 min (GPU) | None |
+| Inference time | | | 2.0 ms/image (GPU) | |
 | Interpretability | | | | |
-| Model size (parameters) | | | | |
-| Main failure cases | | | | |
+| Model size (parameters) | | | 11.1 M | |
+| Main failure cases | | | Severe / Proliferative → Moderate; Mild ↔ Moderate | |
 
 - [ ] Advantages and limitations of each method (one paragraph each)
 - [ ] Which grades are hardest for every method (usually 1 Mild and 3 Severe, the smallest classes)
