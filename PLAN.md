@@ -7,7 +7,7 @@ Each member owns one part. Fill in your own section below and tick items as you 
 | Part | Owner | Status |
 |---|---|---|
 | 1. Classical baseline: handcrafted texture/colour features + SVM | _TBD_ | |
-| 2. Fine-tuned ResNet-50 (Deep Learning M1) | _TBD_ | |
+| 2. Fine-tuned ResNet-50 (Deep Learning M1) | Kittichot | Done |
 | 3. CNN, a different architecture (Deep Learning M2) | Liger | Done |
 | 4. Zero-shot CLIP + preprocessing | Pinn | In progress |
 | Shared setup: data split, preprocessing, augmentation, metrics (part of 4) | Pinn | Done |
@@ -117,16 +117,50 @@ Code: `src/metrics.py` (shared with the team)
 
 ---
 
-## _TBD_: 2. Fine-tuned ResNet-50 (Deep Learning M1)
+## Kittichot: 2. Fine-tuned ResNet-50 (Deep Learning M1)
 
-*Owner: fill in your name, plan and checklist.*
+Notebook: `notebooks/04_resnet50.ipynb` (run on Kaggle, GPU T4)
 
-- [ ] Use `splits.csv`: train on `train`, early stopping / tuning on `val`, report on `test` only
-- [ ] Input: preprocessed images from the `01_preprocess` output (`aptos_224/<id_code>.png`)
-- [ ] Augmentation on the train split: `from src.augment import augment` (README section 3)
-- [ ] Training setup: ImageNet weights, which layers to unfreeze, optimiser, learning rate, epochs, loss (class weights?): …
-- [ ] Evaluate on the test split with `src/metrics.py`
-- [ ] Analysis: …
+- [x] Use `splits.csv`: train on `train`, early stopping / tuning on `val`, report on `test` only
+- [x] Input: preprocessed images from the `01_preprocess` output (`aptos_224/<id_code>.png`), ImageNet mean/std normalisation
+- [x] Augmentation on the train split: `src.augment.augment` (random h/v flip + rotation ±180°), new draw every epoch
+- [x] Training setup:
+  - torchvision ResNet-50 with ImageNet weights (`IMAGENET1K_V2`); `fc` replaced by a new 2048 → 5 layer; 23.5 M parameters
+  - Phase 1 (5 epochs): backbone frozen, train only the new head, AdamW lr 1e-3
+  - Phase 2 (up to 25 epochs): everything trainable, AdamW lr 1e-4, cosine decay per batch; weight decay 1e-4 in both phases
+  - Plain cross-entropy (no class weights, no class-balanced sampler), batch 32, mixed precision
+  - Model selection and early stopping on **val QWK** (patience 7); the test split is used once, at the end
+  - Why: two phases so the random head does not damage the pre-trained features in the first steps; AdamW 1e-4 + cosine and plain CE follow what worked for ResNet-50 / CNNs on APTOS and EyePACS in the papers below
+- [x] Evaluate on the test split with `src/metrics.py`, **3 seeds (42, 43, 44), mean ± SD**:
+
+  | Loss | Accuracy | Macro-F1 | QWK |
+  |---|---|---|---|
+  | **Plain CE (main result)** | **0.792 ± 0.014** | **0.613 ± 0.019** | **0.861 ± 0.008** |
+  | CE + inverse-frequency class weights (ablation) | 0.753 ± 0.020 | 0.586 ± 0.019 | 0.842 ± 0.019 |
+
+  Per seed (plain CE): QWK 0.864 / 0.866 / 0.852; val QWK 0.892 / 0.878 / 0.878. Training 4–7 min per seed (early stopping at epoch 14–28), inference ≈ 2.7 ms/image on GPU (excluding the first, cold-cache pass).
+  A first single-seed run with the same settings gave test QWK 0.845 (seed 42): GPU non-determinism (`cudnn.benchmark`, mixed precision), so single-run differences of ~0.02 are noise. Report the 3-seed mean.
+- [x] Per grade (plain CE, seed 42, test recall): No DR 97 %, Mild 48 %, Moderate 75 %, Severe 41 %, Proliferative 48 %. Most errors are between neighbouring grades (73 % of errors are off by one grade in the first run), which is why QWK is high while macro-F1 is lower
+- [x] Figures (Kaggle output): `figures/resnet50_confusion.png`, `resnet50_training_curves.png`, `resnet50_failures_gradcam.png` (Grad-CAM on `layer4` for the worst errors)
+- [x] Analysis:
+  - **Failure cases**: severe grades are under-graded. In the first run's confusion matrix 41 % of Severe and 36 % of Proliferative images were predicted as Moderate; Mild was split between No DR (30 %) and Moderate (32 %). For screening (referable = grade ≥ 2) the model missed 28 of 223 referable eyes (sensitivity ≈ 87 %)
+  - **Class weights do not help**: lower on every metric for all three seeds (QWK −0.005 to −0.030). They raise Severe recall (41 % → 59 %) but at the cost of Moderate recall (75 % → 57 %, the second-largest class), and Proliferative recall even drops (48 % → 39 %). Same direction as Şahin (2026), where plain CE was as good as or better than rebalanced losses on APTOS
+  - **Overfitting**: train loss keeps falling (to ≈ 0.07) while val QWK plateaus after ~epoch 14; early stopping on val QWK handles it. Val QWK is ~0.02 above test QWK, expected when the epoch is chosen on val
+  - **Limitations**: 224×224 input (Huang et al. 2023 report +6 % QWK from 224 → 512 for ResNet-50 on EyePACS, so small lesions like microaneurysms may be lost); small test set (29 Severe, 44 Proliferative images), 95 % bootstrap CI for QWK ≈ ±0.04 on a single run
+- [x] Comparison with the CNN (M2):
+
+  | | ResNet-50 (fine-tuned) | CNN from scratch |
+  |---|---|---|
+  | QWK | 0.861 ± 0.008 (3 seeds) | 0.820 (0.801 in a 2nd run) |
+  | Macro-F1 | 0.613 ± 0.019 | 0.525 |
+  | Accuracy | 0.792 ± 0.014 | 0.738 |
+  | Parameters | 23.5 M | 11.1 M |
+  | Training time (Kaggle GPU) | 4–7 min | 12.2 min |
+  | Inference | ≈ 2.7 ms/image | 2.0 ms/image |
+
+  ResNet-50 is better on every metric with twice the parameters but less training time, because the pre-trained features converge in ~15–25 epochs. Both models under-grade Severe / Proliferative as Moderate. Caveat: the two setups differ in more than the architecture (pre-training, optimiser, and the CNN uses √inverse-frequency class weights), so the gap is "pre-trained ResNet-50 recipe vs from-scratch CNN recipe", not architecture alone; our class-weight ablation suggests the weights alone could cost the CNN ~0.02 QWK
+- [ ] Literature review: He et al., 2016 (ResNet). Related papers used for the setup: Huang et al., 2023, *Identifying the Key Components in ResNet-50 for Diabetic Retinopathy Grading from Fundus Images* (Diagnostics); Şahin, 2026, *A Fair Evaluation of Lightweight CNNs and Ordinal Regression for Diabetic Retinopathy Grading* (APTOS, class balancing); Fang et al., 2023, *Does progress on ImageNet transfer to real-world datasets?* (ResNet-50 on APTOS); Raghu et al., 2019, *Transfusion* (NeurIPS, transfer learning for medical imaging). Check every reference before citing
+- [ ] Model understanding text + pipeline figure (residual blocks, pre-training, fine-tuning)
 
 ---
 
@@ -164,7 +198,7 @@ For each paper: problem, method, dataset, main result, and how it relates to our
 |---|---|---|---|---|
 | 1 | Radford et al., 2021. *Learning Transferable Visual Models From Natural Language Supervision* (CLIP) | CLIP zero-shot | Pinn | [ ] |
 | 2 | Graham, 2015. *Kaggle Diabetic Retinopathy Detection competition report* | Preprocessing | Pinn | [ ] |
-| 3 | He et al., 2016. *Deep Residual Learning for Image Recognition* (ResNet) | ResNet-50 | ResNet-50 owner | [ ] |
+| 3 | He et al., 2016. *Deep Residual Learning for Image Recognition* (ResNet) | ResNet-50 | Kittichot | [ ] |
 | 4 | Pratt et al., 2016. *Convolutional Neural Networks for Diabetic Retinopathy*, MIUA 2016 (Procedia Computer Science) | CNN | Liger | [ ] |
 | 5 | A handcrafted features + SVM paper for DR grading (owner to choose) | Classical baseline | SVM owner | [ ] |
 
@@ -186,7 +220,7 @@ Other candidates:
 - [ ] **Preprocessing + augmentation** (Pinn): each step, what it does and why (uneven lighting, different cameras, small lesions, small training set)
 - [ ] **CLIP zero-shot** (Pinn): image encoder + text encoder, contrastive pre-training on 400M image–caption pairs, classification by cosine similarity between the image and each grade's prompt; why: needs no labelled retinal images
 - [ ] **SVM baseline** (SVM owner): which texture/colour features, why they relate to DR lesions, how the SVM separates the classes
-- [ ] **ResNet-50** (ResNet-50 owner): residual blocks, ImageNet pre-training, fine-tuning; why transfer learning on a small dataset
+- [ ] **ResNet-50** (Kittichot): residual blocks, ImageNet pre-training, fine-tuning; why transfer learning on a small dataset
 - [ ] **CNN** (Liger): the chosen architecture, how it differs from ResNet-50, and why it was chosen
 
 ---
@@ -208,13 +242,13 @@ Other candidates:
 
 | | SVM | ResNet-50 | CNN | CLIP zero-shot |
 |---|---|---|---|---|
-| Accuracy / macro-F1 / QWK | | | 0.738 / 0.525 / 0.820 | |
-| Needs labelled data | | | Yes | No |
-| Training time | | | 12 min (GPU) | None |
-| Inference time | | | 2.0 ms/image (GPU) | |
-| Interpretability | | | | |
-| Model size (parameters) | | | 11.1 M | |
-| Main failure cases | | | Severe / Proliferative → Moderate; Mild ↔ Moderate | |
+| Accuracy / macro-F1 / QWK | | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.738 / 0.525 / 0.820 | |
+| Needs labelled data | | Yes (+ ImageNet pre-training) | Yes | No |
+| Training time | | 4–7 min (GPU) | 12 min (GPU) | None |
+| Inference time | | ≈ 2.7 ms/image (GPU) | 2.0 ms/image (GPU) | |
+| Interpretability | | Grad-CAM on `layer4` (qualitative) | | |
+| Model size (parameters) | | 23.5 M | 11.1 M | |
+| Main failure cases | | Severe / Proliferative → Moderate; Mild → No DR / Moderate | Severe / Proliferative → Moderate; Mild ↔ Moderate | |
 
 - [ ] Advantages and limitations of each method (one paragraph each)
 - [ ] Which grades are hardest for every method (usually 1 Mild and 3 Severe, the smallest classes)
