@@ -151,12 +151,12 @@ Notebook: `notebooks/04_resnet50.ipynb` (run on Kaggle, GPU T4)
 
   | | ResNet-50 (fine-tuned) | CNN from scratch |
   |---|---|---|
-  | QWK | 0.861 ± 0.008 (3 seeds) | 0.820 (0.801 in a 2nd run) |
-  | Macro-F1 | 0.613 ± 0.019 | 0.525 |
-  | Accuracy | 0.792 ± 0.014 | 0.738 |
+  | QWK | 0.861 ± 0.008 (3 seeds) | 0.818 ± 0.011 (3 runs) |
+  | Macro-F1 | 0.613 ± 0.019 | 0.533 ± 0.013 |
+  | Accuracy | 0.792 ± 0.014 | 0.743 ± 0.007 |
   | Parameters | 23.5 M | 11.1 M |
-  | Training time (Kaggle GPU) | 4–7 min | 12.2 min |
-  | Inference | ≈ 2.7 ms/image | 2.0 ms/image |
+  | Training time (Kaggle GPU) | 4–7 min | 12.1 min |
+  | Inference | ≈ 2.7 ms/image | 2.1 ms/image |
 
   ResNet-50 is better on every metric with twice the parameters but less training time, because the pre-trained features converge in ~15–25 epochs. Both models under-grade Severe / Proliferative as Moderate. Caveat: the two setups differ in more than the architecture (pre-training, optimiser, and the CNN uses √inverse-frequency class weights), so the gap is "pre-trained ResNet-50 recipe vs from-scratch CNN recipe", not architecture alone; our class-weight ablation suggests the weights alone could cost the CNN ~0.02 QWK
 - [ ] Literature review: He et al., 2016 (ResNet). Related papers used for the setup: Huang et al., 2023, *Identifying the Key Components in ResNet-50 for Diabetic Retinopathy Grading from Fundus Images* (Diagnostics); Şahin, 2026, *A Fair Evaluation of Lightweight CNNs and Ordinal Regression for Diabetic Retinopathy Grading* (APTOS, class balancing); Fang et al., 2023, *Does progress on ImageNet transfer to real-world datasets?* (ResNet-50 on APTOS); Raghu et al., 2019, *Transfusion* (NeurIPS, transfer learning for medical imaging). Check every reference before citing
@@ -173,8 +173,8 @@ Notebook: `notebooks/03_cnn.ipynb`
 - [x] Input: preprocessed images from the `01_preprocess` output (same images as every other model)
 - [x] Augmentation on the train split: `src/augment.py`
 - [x] Training setup: SGD + Nesterov momentum, lr 0.005 with a 3-epoch warm-up, ÷10 when val QWK stalls, weight decay 5e-4, dropout 0.5, class-weighted cross-entropy (square root of the inverse class frequency), batch 32, up to 40 epochs; the best epoch by val QWK is kept
-- [x] Evaluate on the test split with `src/metrics.py`: **accuracy 0.738, macro-F1 0.525, QWK 0.820** (val QWK 0.838 at epoch 35); training 12.2 min, inference 2.0 ms/image (Kaggle GPU). A second run with the same settings gave QWK 0.801 (GPU non-determinism), so differences of ~0.02 between runs are noise
-- [x] Per grade (test recall): No DR 97 %, Mild 36 %, Moderate 68 %, Severe 28 %, Proliferative 27 %; about half of the Severe and Proliferative images are predicted as Moderate
+- [x] Evaluate on the test split with `src/metrics.py`, mean ± SD of 3 runs with the same settings (GPU non-determinism): **accuracy 0.743 ± 0.007, precision 0.594 ± 0.033, recall 0.521 ± 0.012, macro-F1 0.533 ± 0.013, QWK 0.818 ± 0.011** (precision, recall and F1 macro-averaged). Per run QWK 0.820 / 0.828 / 0.806; val QWK 0.838 / 0.838 / 0.822 at epochs 35 / 26 / 38; training ≈ 12.1 min, inference ≈ 2.1 ms/image (Kaggle GPU)
+- [x] Per grade (test recall, mean of 3 runs): No DR 97 %, Mild 40 %, Moderate 70 %, Severe 26 %, Proliferative 27 %; 52–66 % of Severe and 43–52 % of Proliferative images are predicted as Moderate
 - [ ] Analysis: comparison with ResNet-50 (accuracy, number of parameters, training time), once its results are in
 
 ---
@@ -242,10 +242,10 @@ Other candidates:
 
 | | SVM | ResNet-50 | CNN | CLIP zero-shot |
 |---|---|---|---|---|
-| Accuracy / macro-F1 / QWK | | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.738 / 0.525 / 0.820 | |
+| Accuracy / macro-F1 / QWK | | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.743 / 0.533 / 0.818 (mean of 3 runs) | |
 | Needs labelled data | | Yes (+ ImageNet pre-training) | Yes | No |
 | Training time | | 4–7 min (GPU) | 12 min (GPU) | None |
-| Inference time | | ≈ 2.7 ms/image (GPU) | 2.0 ms/image (GPU) | |
+| Inference time | | ≈ 2.7 ms/image (GPU) | 2.1 ms/image (GPU) | |
 | Interpretability | | Grad-CAM on `layer4` (qualitative) | | |
 | Model size (parameters) | | 23.5 M | 11.1 M | |
 | Main failure cases | | Severe / Proliferative → Moderate; Mild → No DR / Moderate | Severe / Proliferative → Moderate; Mild ↔ Moderate | |
