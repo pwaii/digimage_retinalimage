@@ -66,21 +66,12 @@ def _embeds(out) -> torch.Tensor:
     raise TypeError(f"unexpected output type {type(out)}")
 
 
-def _dihedral_views(images):
-    """The 8 flips/90° rotations of a batch: a list of 8 lists of PIL images."""
-    T = Image.Transpose
-    ops = [[], [T.ROTATE_90], [T.ROTATE_180], [T.ROTATE_270],
-           [T.FLIP_LEFT_RIGHT], [T.FLIP_LEFT_RIGHT, T.ROTATE_90],
-           [T.FLIP_LEFT_RIGHT, T.ROTATE_180], [T.FLIP_LEFT_RIGHT, T.ROTATE_270]]
-    views = []
-    for op in ops:
-        view = []
-        for img in images:
-            for o in op:
-                img = img.transpose(o)
-            view.append(img)
-        views.append(view)
-    return views
+def _dihedral_views(x: torch.Tensor):
+    """The 8 flips/90° rotations of a batch of square images (B, C, H, W)."""
+    for flip in (False, True):
+        y = x.flip(-1) if flip else x
+        for k in range(4):
+            yield torch.rot90(y, k, dims=(-2, -1))
 
 
 class ZeroShotCLIP:
@@ -112,11 +103,13 @@ class ZeroShotCLIP:
         feats = []
         for i in batches:
             images = [Image.open(p).convert("RGB") for p in paths[i : i + batch_size]]
-            views = _dihedral_views(images) if tta else [images]
+            pixels = self.processor(images=images, return_tensors="pt")["pixel_values"].to(self.device)
+            # Rotating the processed tensor on the GPU equals processing each rotated
+            # image (the inputs are square), without resizing every view on the CPU.
+            views = _dihedral_views(pixels) if tta else [pixels]
             f = 0
             for view in views:
-                inputs = self.processor(images=view, return_tensors="pt").to(self.device)
-                f = f + F.normalize(_embeds(self.model.get_image_features(**inputs)).float(), dim=-1)
+                f = f + F.normalize(_embeds(self.model.get_image_features(pixel_values=view)).float(), dim=-1)
             feats.append(F.normalize(f, dim=-1).cpu())
         return torch.cat(feats)
 

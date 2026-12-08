@@ -1,14 +1,17 @@
-"""Evaluation shared by every method: accuracy, macro-F1, QWK, confusion matrix.
+"""Evaluation shared by every method: accuracy, macro precision / recall / F1,
+QWK, confusion matrix.
 
 Usage:
     from src.metrics import evaluate, plot_confusion
-    evaluate(y_true, y_pred)   # {'accuracy': ..., 'macro_f1': ..., 'qwk': ...}
+    evaluate(y_true, y_pred)
+    # {'accuracy', 'macro_precision', 'macro_recall', 'macro_f1', 'qwk'}
 """
 from __future__ import annotations
 
 import matplotlib.pyplot as plt
 import numpy as np
-from sklearn.metrics import accuracy_score, cohen_kappa_score, confusion_matrix, f1_score
+from sklearn.metrics import (accuracy_score, cohen_kappa_score, confusion_matrix, f1_score,
+                             precision_score, recall_score)
 
 from .data import GRADE_NAMES
 
@@ -16,12 +19,16 @@ LABELS = list(range(len(GRADE_NAMES)))
 
 
 def evaluate(y_true, y_pred) -> dict[str, float]:
-    """macro-F1 counts every grade equally, so a model that predicts only the
-    majority class (grade 0) scores low even with ~49 % accuracy. QWK penalises
-    errors by how far apart the grades are (predicting 4 for a 0 costs most)."""
+    """Precision, recall and F1 are macro averages: every grade counts equally,
+    so a model that predicts only the majority class (grade 0) scores low even
+    with ~49 % accuracy. QWK penalises errors by how far apart the grades are
+    (predicting 4 for a 0 costs most)."""
+    macro = dict(labels=LABELS, average="macro", zero_division=0)
     return {
         "accuracy": accuracy_score(y_true, y_pred),
-        "macro_f1": f1_score(y_true, y_pred, labels=LABELS, average="macro", zero_division=0),
+        "macro_precision": precision_score(y_true, y_pred, **macro),
+        "macro_recall": recall_score(y_true, y_pred, **macro),
+        "macro_f1": f1_score(y_true, y_pred, **macro),
         "qwk": cohen_kappa_score(y_true, y_pred, labels=LABELS, weights="quadratic"),
     }
 

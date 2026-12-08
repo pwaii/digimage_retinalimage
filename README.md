@@ -171,11 +171,11 @@ In Keras, call `augment` inside a `tf.keras.utils.Sequence` or a generator in th
 ```python
 from src.metrics import evaluate, plot_confusion
 
-evaluate(y_true, y_pred)        # {'accuracy': ..., 'macro_f1': ..., 'qwk': ...}
+evaluate(y_true, y_pred)        # accuracy, macro_precision, macro_recall, macro_f1, qwk
 plot_confusion(y_true, y_pred, title="ResNet-50")
 ```
 
-Labels are the integers 0–4. QWK penalises errors by distance (predicting 4 for a 0 costs more than predicting 1).
+Labels are the integers 0–4. Precision, recall and F1 are macro averages (every grade counts equally). QWK penalises errors by distance (predicting 4 for a 0 costs more than predicting 1).
 
 ---
 
