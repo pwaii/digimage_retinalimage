@@ -66,6 +66,23 @@ def _embeds(out) -> torch.Tensor:
     raise TypeError(f"unexpected output type {type(out)}")
 
 
+def _dihedral_views(images):
+    """The 8 flips/90° rotations of a batch: a list of 8 lists of PIL images."""
+    T = Image.Transpose
+    ops = [[], [T.ROTATE_90], [T.ROTATE_180], [T.ROTATE_270],
+           [T.FLIP_LEFT_RIGHT], [T.FLIP_LEFT_RIGHT, T.ROTATE_90],
+           [T.FLIP_LEFT_RIGHT, T.ROTATE_180], [T.FLIP_LEFT_RIGHT, T.ROTATE_270]]
+    views = []
+    for op in ops:
+        view = []
+        for img in images:
+            for o in op:
+                img = img.transpose(o)
+            view.append(img)
+        views.append(view)
+    return views
+
+
 class ZeroShotCLIP:
     def __init__(self, model_name: str = "openai/clip-vit-base-patch32", device: str | None = None):
         from transformers import CLIPModel, CLIPProcessor
@@ -76,8 +93,13 @@ class ZeroShotCLIP:
         self.logit_scale = self.model.logit_scale.exp().item()
 
     @torch.no_grad()
-    def encode_images(self, paths, batch_size: int = 64, progress: bool = True) -> torch.Tensor:
-        """L2-normalised image embeddings, shape (N, D), on the CPU."""
+    def encode_images(self, paths, batch_size: int = 64, progress: bool = True, tta: bool = False) -> torch.Tensor:
+        """L2-normalised image embeddings, shape (N, D), on the CPU.
+
+        tta=True averages the embedding over the 8 flips/90° rotations of each
+        image. The DR grade does not depend on orientation, but CLIP's
+        embedding does, so averaging removes that noise.
+        """
         paths = list(paths)
         batches = range(0, len(paths), batch_size)
         if progress:
@@ -90,9 +112,12 @@ class ZeroShotCLIP:
         feats = []
         for i in batches:
             images = [Image.open(p).convert("RGB") for p in paths[i : i + batch_size]]
-            inputs = self.processor(images=images, return_tensors="pt").to(self.device)
-            f = _embeds(self.model.get_image_features(**inputs))
-            feats.append(F.normalize(f, dim=-1).float().cpu())
+            views = _dihedral_views(images) if tta else [images]
+            f = 0
+            for view in views:
+                inputs = self.processor(images=view, return_tensors="pt").to(self.device)
+                f = f + F.normalize(_embeds(self.model.get_image_features(**inputs)).float(), dim=-1)
+            feats.append(F.normalize(f, dim=-1).cpu())
         return torch.cat(feats)
 
     @torch.no_grad()
