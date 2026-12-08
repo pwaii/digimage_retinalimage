@@ -6,7 +6,7 @@ Each member owns one part. Fill in your own section below and tick items as you 
 
 | Part | Owner | Status |
 |---|---|---|
-| 1. Classical baseline: handcrafted texture/colour features + SVM | _TBD_ | |
+| 1. Classical baseline: handcrafted texture/colour features + SVM | Ice | Validation complete, test pending |
 | 2. Fine-tuned ResNet-50 (Deep Learning M1) | Kittichot | Done |
 | 3. CNN, a different architecture (Deep Learning M2) | Liger | Done |
 | 4. Zero-shot CLIP + preprocessing | Pinn | In progress |
@@ -122,16 +122,25 @@ Code: `src/metrics.py` (shared with the team)
 
 ---
 
-## _TBD_: 1. Classical baseline (handcrafted texture/colour features + SVM)
+## Ice: 1. Classical baseline (handcrafted texture/colour features + SVM)
 
-*Owner: fill in your name, plan and checklist.*
+Notebook: [05_classical_baseline.ipynb](notebooks/05_classical_baseline.ipynb), run on Kaggle CPU.
 
-- [ ] Use `splits.csv`: train on `train`, tune on `val`, report on `test` only
-- [ ] Input: preprocessed images from the `01_preprocess` output (same images as every other model)
-- [ ] Features: … (e.g. colour histograms / statistics, GLCM or LBP texture, …)
-- [ ] SVM training and tuning (kernel, C, gamma on `val`; class weights for the imbalance): …
-- [ ] Evaluate on the test split with `src/metrics.py` (`evaluate`, `plot_confusion`)
-- [ ] Analysis: …
+- [x] Use the shared `splits.csv` and the unaugmented 224×224 `aptos_224` files from `01_preprocess`. The saved Kaggle run verified all 3,662 image IDs, with 2,562 for training and 550 each for validation and test.
+- [x] Extract features inside the fundus: 32 Lab chroma histogram bins, 28 rotation-invariant uniform LBP bins from the green channel at radii 1 and 2, and 6,084 green-channel HOG values for oriented edges. The local contrast descriptor adds 24 summaries of bright and dark green-channel responses using morphological filters at 3, 7, and 15 pixels. Vessels and imaging artifacts can contribute to those responses. [Local contrast precedent](https://doi.org/10.1186/1471-2415-14-126)
+- [x] Fit feature scaling on training only. Standardise each feature and divide each block by the square root of its width. Compare linear SVMs using `C ∈ {0.1, 1, 10}`. Try RBF on the best linear feature set with the same `C` grid and `gamma ∈ {scale, 0.1, 10}`. Check class balancing once on the best SVM. Rank by validation QWK, with macro-F1 as the tiebreaker.
+- [x] Select the unweighted RBF SVM with `C=10` and `gamma="scale"`. It uses 84 values per image from Lab, LBP, and local contrast. The SVM learns pairwise decision boundaries between grades, and the RBF kernel allows nonlinear boundaries in descriptor space.
+
+| Configuration | Accuracy | Macro precision | Macro recall | Macro-F1 | QWK |
+|---|---:|---:|---:|---:|---:|
+| Lab + LBP, linear SVM | 0.7382 | 0.5283 | 0.4336 | 0.4231 | 0.7220 |
+| Local contrast only, linear SVM | 0.7073 | 0.5472 | 0.3943 | 0.3770 | 0.6750 |
+| Lab + LBP + local contrast, linear SVM | 0.7764 | 0.6352 | 0.5223 | 0.5394 | 0.7812 |
+| **Lab + LBP + local contrast, RBF SVM** | **0.7582** | **0.5842** | **0.5275** | **0.5436** | **0.7822** |
+
+All rows are from the 550-image **validation split**. Local contrast added 0.0592 QWK to the Lab + LBP linear model. RBF added about 0.001 QWK and had lower accuracy than the linear model with the same features. Class balancing lowered validation QWK to 0.7713. The selected SVM fit took 0.354 s on Kaggle CPU after feature extraction.
+
+- [ ] Score the selected configuration on the 550-image test split. Add the five test metrics, per-grade results, and confusion matrix from the final notebook cell.
 
 ---
 
@@ -218,7 +227,9 @@ For each paper: problem, method, dataset, main result, and how it relates to our
 | 2 | Graham, 2015. *Kaggle Diabetic Retinopathy Detection competition report* | Preprocessing | Pinn | [ ] |
 | 3 | He et al., 2016. *Deep Residual Learning for Image Recognition* (ResNet) | ResNet-50 | Kittichot | [ ] |
 | 4 | Pratt et al., 2016. *Convolutional Neural Networks for Diabetic Retinopathy*, MIUA 2016 (Procedia Computer Science) | CNN | Liger | [ ] |
-| 5 | A handcrafted features + SVM paper for DR grading (owner to choose) | Classical baseline | SVM owner | [ ] |
+| 5 | [Berbar, 2022. *Features extraction using encoded local binary pattern for detection and grading diabetic retinopathy*](https://doi.org/10.1007/s13755-022-00181-z) | Classical baseline | Ice | [x] |
+
+Berbar (2022) used green-channel uniform LBP features with SVM and CNN classifiers on EyePACS and Messidor-2. The study demonstrates that LBP features can help distinguish grouped severity grades. Our baseline pools LBP over the fundus and grades five classes on the fixed APTOS split.
 
 Other candidates:
 - Zuiderveld, 1994. *Contrast Limited Adaptive Histogram Equalization*, Graphics Gems IV (CLAHE)
@@ -237,7 +248,7 @@ Other candidates:
 - [ ] **Overall pipeline diagram**: image → preprocessing → method (SVM / ResNet-50 / CNN / CLIP) → grade 0–4 → metrics
 - [ ] **Preprocessing + augmentation** (Pinn): each step, what it does and why (uneven lighting, different cameras, small lesions, small training set)
 - [ ] **CLIP zero-shot** (Pinn): image encoder + text encoder, contrastive pre-training on 400M image–caption pairs, classification by cosine similarity between the image and each grade's prompt; why: needs no labelled retinal images
-- [ ] **SVM baseline** (SVM owner): which texture/colour features, why they relate to DR lesions, how the SVM separates the classes
+- [x] **SVM baseline** (Ice): fundus descriptors, training-only scaling, and nonlinear grade boundaries are described in the classical baseline section.
 - [ ] **ResNet-50** (Kittichot): residual blocks, ImageNet pre-training, fine-tuning; why transfer learning on a small dataset
 - [ ] **CNN** (Liger): the chosen architecture, how it differs from ResNet-50, and why it was chosen
 
@@ -260,13 +271,13 @@ Other candidates:
 
 | | SVM | ResNet-50 | CNN | CLIP zero-shot |
 |---|---|---|---|---|
-| Accuracy / macro-F1 / QWK | | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.743 / 0.533 / 0.818 (mean of 3 runs) | Zero-shot: 0.536 / 0.279 / 0.556 (B/32), 0.509 / 0.314 / 0.630 (L/14 calibrated). Linear probe L/14: 0.773 / 0.597 / 0.866 |
-| Needs labelled data | | Yes (+ ImageNet pre-training) | Yes | No (zero-shot); yes for the linear probe |
-| Training time | | 4–7 min (GPU) | 12 min (GPU) | None |
+| Test accuracy / macro-F1 / QWK | Pending test evaluation | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.743 / 0.533 / 0.818 (mean of 3 runs) | Zero-shot: 0.536 / 0.279 / 0.556 (B/32), 0.509 / 0.314 / 0.630 (L/14 calibrated). Linear probe L/14: 0.773 / 0.597 / 0.866 |
+| Needs labelled data | Yes | Yes (+ ImageNet pre-training) | Yes | No (zero-shot), yes for the linear probe |
+| Training time | 0.354 s for selected fit after feature extraction (CPU) | 4–7 min (GPU) | 12 min (GPU) | None |
 | Inference time | | ≈ 2.7 ms/image (GPU) | 2.1 ms/image (GPU) | |
-| Interpretability | | Grad-CAM on `layer4` (qualitative) | | |
-| Model size (parameters) | | 23.5 M | 11.1 M | |
-| Main failure cases | | Severe / Proliferative → Moderate; Mild → No DR / Moderate | Severe / Proliferative → Moderate; Mild ↔ Moderate | |
+| Interpretability | Handcrafted descriptors capture colour, texture, and local contrast | Grad-CAM on `layer4` (qualitative) | | |
+| Model size (parameters) | RBF SVM with 84 input features | 23.5 M | 11.1 M | |
+| Main failure cases | Pending test predictions | Severe / Proliferative → Moderate; Mild → No DR / Moderate | Severe / Proliferative → Moderate; Mild ↔ Moderate | |
 
 - [ ] Advantages and limitations of each method (one paragraph each)
 - [ ] Which grades are hardest for every method (usually 1 Mild and 3 Severe, the smallest classes)

@@ -16,7 +16,7 @@ Photos come from many different cameras, so lighting and quality vary a lot. We 
 | 4 | Zero-shot classification with CLIP | Pinn |
 | – | Preprocessing, augmentation, data split, metrics (shared) | Pinn |
 
-All methods use **the same preprocessed images** and are evaluated on **the same test split** with accuracy, macro-F1, quadratic weighted kappa (QWK) and confusion matrices.
+All methods use **the same preprocessed images** and share a held-out test split. Report accuracy, macro precision, macro recall, macro-F1, quadratic weighted kappa (QWK), and confusion matrices.
 
 Progress and per-member checklists are in [PLAN.md](PLAN.md).
 
@@ -30,7 +30,7 @@ src/
   data.py                      load the data and the split
   preprocess.py                preprocessing pipeline (run once, output shared)
   augment.py                   training augmentation: random flip + rotation
-  metrics.py                   accuracy, macro-F1, QWK, confusion matrix
+  metrics.py                   accuracy, macro precision/recall/F1, QWK, confusion matrix
   clip_zeroshot.py             zero-shot CLIP classifier
 notebooks/
   00_make_splits.ipynb         creates splits.csv (already done)
@@ -38,6 +38,7 @@ notebooks/
   02_clip_zeroshot.ipynb       CLIP experiments
   03_cnn.ipynb                 CNN trained from scratch (Pratt et al., 2016)
   04_resnet50.ipynb            fine-tuned ResNet-50 (ImageNet weights)
+  05_classical_baseline.ipynb  handcrafted fundus features + SVM
 PLAN.md                        plan and checklists
 ```
 
@@ -179,10 +180,23 @@ Labels are the integers 0–4. Precision, recall and F1 are macro averages (ever
 
 ---
 
+## Classical baseline
+
+The [classical notebook](notebooks/05_classical_baseline.ipynb) extracts Lab chroma histograms, green-channel local binary patterns (LBP), histogram of oriented gradients (HOG), and local bright/dark contrast from the preprocessed 224×224 images without augmentation. It fits feature scaling and SVMs on 2,562 training images and selects the model by QWK on the 550-image validation split, using macro-F1 to break ties.
+
+The selected model is an RBF SVM with `C=10` and `gamma="scale"` using Lab, LBP, and local contrast.
+
+| Split | Accuracy | Macro precision | Macro recall | Macro-F1 | QWK |
+|---|---:|---:|---:|---:|---:|
+| Validation (550 images) | 0.7582 | 0.5842 | 0.5275 | 0.5436 | 0.7822 |
+
+Adding local contrast to Lab + LBP raised the linear SVM's validation QWK from 0.7220 to 0.7812. The saved notebook contains the validation run. Run its final evaluation cell to obtain the held-out test scores and confusion matrix.
+
 ## Status
 
 - Split: done (`splits.csv`)
 - Preprocessing: done, output shared on Kaggle (`01_preprocess` notebook)
 - Zero-shot CLIP: done (`CLIP-result/`). Test zero-shot QWK 0.556 (ViT-B/32) → 0.630 (ViT-L/14, calibrated); linear probe on frozen ViT-L/14 features: accuracy 0.773 · macro-F1 0.597 · QWK 0.866
 - CNN (Pratt-style, from scratch): done, test accuracy 0.743 · precision 0.594 · recall 0.521 · macro-F1 0.533 · QWK 0.818 (mean of 3 runs, notebook 03)
-- SVM / ResNet-50: see [PLAN.md](PLAN.md)
+- Classical SVM: validation complete and test evaluation pending (notebook 05)
+- ResNet-50: see [PLAN.md](PLAN.md)
