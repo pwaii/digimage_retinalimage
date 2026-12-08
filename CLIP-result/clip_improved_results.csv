@@ -1,0 +1,5 @@
+method,config,val_qwk,accuracy,macro_precision,macro_recall,macro_f1,qwk
+CLIP linear probe (clip-vit-large-patch14),"{'tta': False, 'C': 0.01, 'class_weight': None, 'decode': 'expected'}",0.9005326654511885,0.7727272727272727,0.6689150067849552,0.6110334604107349,0.5974886986048858,0.8662346241506244
+CLIP linear probe (clip-vit-base-patch32),"{'tta': True, 'C': 0.01, 'class_weight': 'balanced', 'decode': 'expected'}",0.8773801923408222,0.7090909090909091,0.674228918326908,0.616892443604239,0.5579588176907017,0.8733438240468971
+CLIP zero-shot (clip-vit-large-patch14),"{'tta': True, 'prompts': 'single', 'calibrated': True, 'decode': 'argmax'}",0.6754019435535161,0.509090909090909,0.32988918295910524,0.39958517298115215,0.3140771092430638,0.629902234017834
+CLIP zero-shot (clip-vit-base-patch32),"{'tta': True, 'prompts': 'ensemble', 'calibrated': False, 'decode': 'argmax'}",0.5183350171316954,0.5272727272727272,0.2901714380467922,0.3225446079136116,0.24895373677988802,0.5448206505349713

@@ -84,16 +84,34 @@ Notebook: `notebooks/02_clip_zeroshot.ipynb` · Code: `src/clip_zeroshot.py`
 - [x] Failure-case figure
 - [x] Notebook tested end-to-end locally (real CLIP, synthetic images)
 - [x] Push `src/metrics.py` and `src/clip_zeroshot.py` to GitHub
-- [ ] Run the notebook on Kaggle (GPU) on the real data
-- [ ] *(optional)* Larger model `openai/clip-vit-large-patch14`
+- [x] Run the notebook on Kaggle (GPU T4) on the real data; outputs in `CLIP-result/`
+- [x] Larger model `openai/clip-vit-large-patch14` (section 7)
+- [x] Section 7 improvements, every setting chosen on **val QWK** and scored once on test: TTA (embedding averaged over 8 flips / 90° rotations), label-free calibration (subtract each grade's mean score over the unlabelled train images), ordinal decoding (expected grade), linear probe grid (standardised features, C ∈ {0.01, 0.1, 1, 10}, class weights)
 - [ ] *(optional)* BiomedCLIP, a CLIP trained on medical images
 
 ### Phase 4: Evaluation
 Code: `src/metrics.py` (shared with the team)
-- [x] `evaluate(y_true, y_pred)` → accuracy, macro-F1, QWK
+- [x] `evaluate(y_true, y_pred)` → accuracy, macro precision, macro recall, macro-F1, QWK
 - [x] `plot_confusion(...)` → confusion matrix with counts and row %
-- [ ] Results table: 3 prompt sets + trivial baselines (`clip_zeroshot_results.csv`)
-- [ ] Confusion matrices (`figures/clip_confusion.png`)
+- [x] Results table: 3 prompt sets + trivial baselines (`CLIP-result/clip_zeroshot_results.csv`)
+- [x] Confusion matrices (`CLIP-result/figures/clip_confusion.png`, `clip_improved_*.png`)
+- [x] Test results (550 images, one run; precision, recall, F1 macro-averaged):
+
+  | Method | Accuracy | Precision | Recall | F1 | QWK |
+  |---|---|---|---|---|---|
+  | Always grade 0 | 0.493 | 0.099 | 0.200 | 0.132 | 0.000 |
+  | Random (class prior) | 0.307 | 0.190 | 0.192 | 0.190 | 0.048 |
+  | Zero-shot B/32, single prompt | 0.491 | 0.287 | 0.326 | 0.281 | 0.476 |
+  | Zero-shot B/32, ensemble prompts | 0.536 | 0.293 | 0.336 | 0.279 | 0.556 |
+  | Zero-shot B/32, lesion prompts | 0.162 | 0.274 | 0.223 | 0.144 | −0.033 |
+  | **Zero-shot L/14, best on val** (TTA, single prompt, calibrated) | 0.509 | 0.330 | 0.400 | 0.314 | **0.630** |
+  | Linear probe B/32 (C=1, balanced, section 5) | 0.667 | 0.514 | 0.563 | 0.514 | 0.731 |
+  | Linear probe B/32, best on val (TTA, C=0.01, balanced, expected grade) | 0.709 | 0.674 | 0.617 | 0.558 | 0.873 |
+  | **Linear probe L/14, best on val** (no TTA, C=0.01, expected grade) | **0.773** | 0.669 | 0.611 | **0.597** | 0.866 |
+
+- [x] What helped (best val QWK of each option, `clip_improvement_val_grid.csv`):
+  - Linear probe: expected-grade decoding (+0.02 QWK over argmax for both models), L/14 over B/32 (0.901 vs 0.877), strong regularisation (C = 0.01 best). TTA helps B/32 (+0.02) but not L/14
+  - Zero-shot: L/14 + calibration is the only big gain (val QWK 0.675 vs 0.518 for B/32); calibration hurts B/32 (0.518 → 0.410) and L/14 without calibration is worse than B/32 (0.213). TTA +0.04–0.08. Expected-grade decoding fails for zero-shot (QWK ≈ 0–0.11) because CLIP's scores are too flat for the mean grade to be meaningful
 
 ### Phase 5: Analysis and report
 - [ ] Which grades CLIP is biased towards (confusion matrix, prediction counts)
@@ -242,8 +260,8 @@ Other candidates:
 
 | | SVM | ResNet-50 | CNN | CLIP zero-shot |
 |---|---|---|---|---|
-| Accuracy / macro-F1 / QWK | | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.743 / 0.533 / 0.818 (mean of 3 runs) | |
-| Needs labelled data | | Yes (+ ImageNet pre-training) | Yes | No |
+| Accuracy / macro-F1 / QWK | | 0.792 / 0.613 / 0.861 (mean of 3 seeds) | 0.743 / 0.533 / 0.818 (mean of 3 runs) | Zero-shot: 0.536 / 0.279 / 0.556 (B/32), 0.509 / 0.314 / 0.630 (L/14 calibrated). Linear probe L/14: 0.773 / 0.597 / 0.866 |
+| Needs labelled data | | Yes (+ ImageNet pre-training) | Yes | No (zero-shot); yes for the linear probe |
 | Training time | | 4–7 min (GPU) | 12 min (GPU) | None |
 | Inference time | | ≈ 2.7 ms/image (GPU) | 2.1 ms/image (GPU) | |
 | Interpretability | | Grad-CAM on `layer4` (qualitative) | | |

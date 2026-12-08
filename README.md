@@ -183,6 +183,6 @@ Labels are the integers 0–4. Precision, recall and F1 are macro averages (ever
 
 - Split: done (`splits.csv`)
 - Preprocessing: done, output shared on Kaggle (`01_preprocess` notebook)
-- Zero-shot CLIP: notebook ready, to be run on Kaggle
+- Zero-shot CLIP: done (`CLIP-result/`). Test zero-shot QWK 0.556 (ViT-B/32) → 0.630 (ViT-L/14, calibrated); linear probe on frozen ViT-L/14 features: accuracy 0.773 · macro-F1 0.597 · QWK 0.866
 - CNN (Pratt-style, from scratch): done, test accuracy 0.743 · precision 0.594 · recall 0.521 · macro-F1 0.533 · QWK 0.818 (mean of 3 runs, notebook 03)
 - SVM / ResNet-50: see [PLAN.md](PLAN.md)
