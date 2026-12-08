@@ -8,3 +8,8 @@ __pycache__/
 kaggle.json
 
 presentation.pptx
+
+# Kaggle run leftovers: feature cache and auto-saved output images
+clip_features/
+__results___files/
+__huggingface_repos__.json
